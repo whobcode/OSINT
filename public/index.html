@@ -1,40 +1,55 @@
 <!DOCTYPE html>
-<html>
-  <head>
-    <meta http-equiv="Content-Type" content="text/html;charset=utf-8"/>
-    <link type="text/css" rel="stylesheet" href="css/arf.css"/>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/3.5.16/d3.min.js"></script>
-    <title>OSINT Framework</title>
-  </head>
-
-  <body>
-    <div id="body">
-      <div id="header">
-        OSINT Framework
-          <hr/>
-      </div>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>OSINT Framework — ARF</title>
+  <meta name="description" content="Advanced Reconnaissance Framework — an interactive OSINT tool map with AI-powered descriptions, on Cloudflare."/>
+  <link rel="stylesheet" href="css/arf.css"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js" defer></script>
+  <script src="js/arf.js" defer></script>
+</head>
+<body>
+  <header id="header">
+    <div class="title">🔭 OSINT Framework <span class="badge">ARF · Cloudflare</span></div>
+    <div class="controls">
+      <input id="search" type="search" placeholder="Search tools…" oninput="arfSearch(this.value)" autocomplete="off"/>
+      <span id="count" class="muted"></span>
+      <button onclick="arfExpandAll()">Expand all</button>
+      <button onclick="arfCollapseAll()">Collapse all</button>
+      <button id="themeBtn" onclick="toggleTheme()">🌙</button>
     </div>
+  </header>
 
-    <script src="js/arf.js"></script>
+  <div id="chart"></div>
+  <div id="tooltip"></div>
 
-    <div class="legend"><p>(T) - Indicates a link to a tool that must be installed and run locally<br>
-    (D) - Google Dork, for more information: <a href="https://en.wikipedia.org/wiki/Google_hacking">Google Hacking</a><br>
-    (R) - Requires registration<br>
-    (M) - Indicates a URL that contains the search term and the URL itself must be edited manually<br></p>
-    <button onclick="goDark()">Toggle dark mode</button></div>
-    
-    <h3>Notes</h3>
-    OSINT framework focused on gathering information from free tools or resources.  The intention is to help people find free OSINT resources.  Some of the sites included might require registration or offer more data for $$$, but you should be able to get at least a portion of the available information for no cost.<br>
+  <div class="legend">
+    <p><b>Legend:</b>
+      <span class="dot blue"></span> category (click to expand) &nbsp;
+      <span class="dot green"></span> tool (hover for AI insight · click to open)
+    </p>
+    <p>(T) installed/run locally · (D) Google Dork · (R) requires registration · (M) manually edit the URL</p>
+  </div>
 
-    <p>I originally created this framework with an information security point of view.  Since then, the response from other fields and disciplines has been incredible.  I would love to be able to include any other OSINT resources, especially from fields outside of infosec.  Please let me know about anything that might be missing!</p>
+  <section class="notes">
+    <h3>About</h3>
+    <p>OSINT Framework focuses on free tools and resources for open-source intelligence. Hover any green tool node to summon an AI-generated description (cached after the first request); click it to open the resource.</p>
+    <p>Originally created by Justin Nordine (<a href="https://github.com/lockfale/osint-framework" target="_blank" rel="noopener">lockfale/osint-framework</a>); reborn on Cloudflare with Workers AI.</p>
+  </section>
 
-    <h3>For Update Notifications</h3>
-    Follow me on Twitter: <a href="https://twitter.com/jnordine">@jnordine</a><br>
-    Watch or star the project on Github: <a href="https://github.com/lockfale/osint-framework">https://github.com/lockfale/osint-framework</a>
-
-    <h3>Suggestions, Comments, Feedback</h3>
-    Feedback or new tool suggestions are extremely welcome!  Please feel free to reach out on Twitter or submit an issue on Github.
-
-  </body>
-
+  <script>
+    function toggleTheme() {
+      const html = document.documentElement;
+      const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      html.setAttribute("data-theme", next);
+      document.getElementById("themeBtn").textContent = next === "dark" ? "☀️" : "🌙";
+      try { localStorage.setItem("arf-theme", next); } catch (e) {}
+    }
+    try {
+      const saved = localStorage.getItem("arf-theme");
+      if (saved) { document.documentElement.setAttribute("data-theme", saved); }
+    } catch (e) {}
+  </script>
+</body>
 </html>

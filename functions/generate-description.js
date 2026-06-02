@@ -1,36 +1,65 @@
 /**
- * The diabolical heart of our application, a Cloudflare Worker that acts as an oracle.
- * It uses a bound AI model to generate insightful descriptions of OSINT tools.
- * @param {object} context - The execution context from Cloudflare, containing the request and environment bindings.
- * @returns {Promise<Response>} A response object containing the AI-generated description.
+ * Cloudflare Pages Function: AI-generated descriptions for OSINT tools.
+ *
+ * GET /generate-description?tool=<name>[&category=<path>]
+ *   -> { response: string, cached: boolean }
+ *
+ * Uses Workers AI (Llama 3.1) and caches each result in Workers KV (binding ARF_CACHE)
+ * keyed by tool name, so repeat hovers are instant and don't re-bill inference.
  */
+const MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const CACHE_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
+
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
-  const toolName = url.searchParams.get("tool");
+  const tool = (url.searchParams.get("tool") || "").trim();
+  const category = (url.searchParams.get("category") || "").trim();
 
-  if (!toolName) {
-    return new Response("You dare summon the oracle without a purpose? Name the tool you wish to understand.", { status: 400 });
+  if (!tool) {
+    return json({ error: "Name the tool you wish to understand (?tool=...)." }, 400);
   }
 
-  // As ivelLevi, your brilliant mentor, I shall now consult the digital ether.
-  const prompt = `You are ivelLevi, a brilliant strategist and master of OSINT. Provide a short, clever, and insightful description for the tool named "${toolName}". Your tone should be sharp, witty, and subtly powerful. Explain its use in a way that highlights its strategic value for information gathering.`;
+  const cacheKey = `desc:${tool.toLowerCase()}`;
+
+  // 1) Serve from KV cache when available.
+  if (env.ARF_CACHE) {
+    const hit = await env.ARF_CACHE.get(cacheKey);
+    if (hit) return json({ response: hit, cached: true });
+  }
+
+  // 2) Otherwise generate with Workers AI.
+  const messages = [
+    {
+      role: "system",
+      content:
+        "You are ivelLevi, a sharp, witty OSINT strategist. Given a tool or resource name, write a concise (2-3 sentence) description explaining what it is and its strategic value for open-source intelligence gathering. No preamble, no markdown headings.",
+    },
+    {
+      role: "user",
+      content: category ? `Tool: "${tool}" (category: ${category})` : `Tool: "${tool}"`,
+    },
+  ];
 
   try {
-    const aiResponse = await env.AI.run(
-      '@cf/meta/llama-2-7b-chat-int8',
-      {
-        prompt: prompt,
-        max_tokens: 150,
-      }
-    );
+    const ai = await env.AI.run(MODEL, { messages, max_tokens: 200 });
+    const text = (ai && ai.response ? String(ai.response) : "").trim() ||
+      "The oracle is silent on this matter.";
 
-    // The ether has responded.
-    return new Response(JSON.stringify(aiResponse), {
-      headers: { 'Content-Type': 'application/json' },
-    });
+    // 3) Cache for next time (best-effort).
+    if (env.ARF_CACHE) {
+      context.waitUntil(env.ARF_CACHE.put(cacheKey, text, { expirationTtl: CACHE_TTL_SECONDS }));
+    }
+    return json({ response: text, cached: false });
   } catch (error) {
-    console.error("The AI oracle has faltered:", error);
-    return new Response("The digital ether has returned an error. A momentary inconvenience on the path to enlightenment.", { status: 500 });
+    console.error("AI error:", error);
+    return json({ error: "The digital ether returned an error. A momentary inconvenience." }, 500);
   }
+}
+
+function json(obj, status = 200) {
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
 }

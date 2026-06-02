@@ -5,18 +5,20 @@
   "private": true,
   "scripts": {
     "dev": "wrangler pages dev public",
-    "deploy": "wrangler pages deploy public"
+    "deploy": "wrangler pages deploy public",
+    "setup": "bash scripts/setup.sh",
+    "check-links": "node scripts/check-links.mjs"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lockfale/ARF.git"
+    "url": "git+https://github.com/whobcode/OSINT.git"
   },
-  "author": "Justin Nordine (s0lray) & ivelLevi",
+  "author": "Justin Nordine (s0lray) & whobcode",
   "license": "UNLICENSED",
   "bugs": {
-    "url": "https://github.com/lockfale/ARF/issues"
+    "url": "https://github.com/whobcode/OSINT/issues"
   },
-  "homepage": "https://github.com/lockfale/ARF#readme",
+  "homepage": "https://github.com/whobcode/OSINT#readme",
   "dependencies": {},
   "devDependencies": {
     "wrangler": "4.34.0"
