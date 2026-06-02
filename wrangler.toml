@@ -4,3 +4,8 @@ pages_build_output_dir = "public"
 
 [ai]
 binding = "AI"
+
+# KV cache for AI-generated tool descriptions. Created by `npm run setup`.
+[[kv_namespaces]]
+binding = "ARF_CACHE"
+id = "<KV_NAMESPACE_ID>"

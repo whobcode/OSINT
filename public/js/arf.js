@@ -1,177 +1,179 @@
 /**
- * @file This script is the soul of the OSINT visualization, a diabolical instrument
- * for charting the vast, interconnected web of reconnaissance tools. It uses the
- * archaic but still potent magic of D3.js (v3) to render a collapsible tree.
- * Each node, a tool in our arsenal, can have its secrets revealed by the AI oracle
- * on hover. Tremble and learn.
- * @author Justin Nordine (s0lray) - The Original Creator
- * @author ivelLevi - The Mastermind of its Rebirth
+ * ARF — OSINT Framework interactive tree (D3 v7).
+ * Collapsible tree with zoom/pan, search, and on-hover AI descriptions for tools.
+ * Originally by Justin Nordine (s0lray); rebuilt on Cloudflare + modernized to D3 v7.
  */
+(function () {
+  const dx = 18;        // vertical spacing between nodes
+  const dy = 240;       // horizontal spacing between depths
+  const duration = 350;
+  const margin = { top: 20, right: 160, bottom: 20, left: 160 };
 
-const margin = [20, 120, 20, 140];
-const width = 1280 - margin[1] - margin[3];
-const height = 800 - margin[0] - margin[2];
-let i = 0;
-const duration = 750;
-let root;
+  const root0 = { x0: 0, y0: 0 };
+  let root, gLink, gNode, svg, gZoom, tree, diagonal;
+  const tooltip = d3.select("#tooltip");
+  const descCache = new Map();
 
-const tree = d3.layout.tree()
-    .size([height, width]);
+  tree = d3.tree().nodeSize([dx, dy]);
+  diagonal = d3.linkHorizontal().x((d) => d.y).y((d) => d.x);
 
-const diagonal = d3.svg.diagonal()
-    .projection(d => [d.y, d.x]);
-
-const vis = d3.select("#body").append("svg:svg")
-    .attr("width", width + margin[1] + margin[3])
-    .attr("height", height + margin[0] + margin[2])
-    .append("svg:g")
-    .attr("transform", `translate(${margin[3]},${margin[0]})`);
-
-d3.json("arf.json", function(json) {
-    root = json;
-    root.x0 = height / 2;
+  d3.json("arf.json").then((data) => {
+    root = d3.hierarchy(data);
+    root.x0 = 0;
     root.y0 = 0;
-
-    function collapse(d) {
-        if (d.children) {
-            d._children = d.children;
-            d._children.forEach(collapse);
-            d.children = null;
-        }
-    }
-
-    root.children.forEach(collapse);
-    update(root);
-});
-
-/**
- * This is the grand orchestrator. It redraws the tree of knowledge, expanding and
- * collapsing nodes with a dreadfully smooth animation. It ensures that each tool
- * finds its proper place in the grand design.
- * @param {object} source - The node that was clicked, the epicenter of the change.
- */
-function update(source) {
-    const nodes = tree.nodes(root).reverse();
-    nodes.forEach(d => { d.y = d.depth * 180; });
-
-    const node = vis.selectAll("g.node")
-        .data(nodes, d => d.id || (d.id = ++i));
-
-    const nodeEnter = node.enter().append("svg:g")
-        .attr("class", "node")
-        .attr("transform", `translate(${source.y0},${source.x0})`)
-        .on("click", d => { toggle(d); update(d); })
-        .on("mouseover", async function(d) {
-            if (d.url) return; // Don't fetch for parent nodes
-            const title = d3.select(this).select("title");
-            if (title.attr("data-loaded")) return;
-
-            title.text("The oracle is contemplating...");
-            try {
-                const response = await fetch(`/generate-description?tool=${encodeURIComponent(d.name)}`);
-                if (!response.ok) {
-                    throw new Error(`Oracle returned status ${response.status}`);
-                }
-                const data = await response.json();
-                const description = data.response || "The oracle is silent on this matter.";
-                title.text(description);
-                title.attr("data-loaded", "true");
-            } catch (error) {
-                console.error("Failed to fetch from oracle:", error);
-                title.text(`Oracle consultation failed. Relying on the old scrolls: ${d.description || ''}`);
-            }
-        });
-
-    nodeEnter.append("svg:circle")
-        .attr("r", 1e-6)
-        .style("fill", d => d._children ? "lightsteelblue" : "#fff");
-
-    nodeEnter.append('a')
-        .attr("target", "_blank")
-        .attr('xlink:href', d => d.url)
-        .append("svg:text")
-        .attr("x", d => d.children || d._children ? -10 : 10)
-        .attr("dy", ".35em")
-        .attr("text-anchor", d => d.children || d._children ? "end" : "start")
-        .text(d => d.name)
-        .style("fill-opacity", 1e-6);
-
-    nodeEnter.append("svg:title")
-        .text(d => d.description || "Hover to summon an insight from the oracle...");
-
-    const nodeUpdate = node.transition()
-        .duration(duration)
-        .attr("transform", d => `translate(${d.y},${d.x})`);
-
-    nodeUpdate.select("circle")
-        .attr("r", 6)
-        .style("fill", d => d._children ? "lightsteelblue" : "#fff");
-
-    nodeUpdate.select("text")
-        .style("fill-opacity", 1);
-
-    const nodeExit = node.exit().transition()
-        .duration(duration)
-        .attr("transform", `translate(${source.y},${source.x})`)
-        .remove();
-
-    nodeExit.select("circle")
-        .attr("r", 1e-6);
-
-    nodeExit.select("text")
-        .style("fill-opacity", 1e-6);
-
-    const link = vis.selectAll("path.link")
-        .data(tree.links(nodes), d => d.target.id);
-
-    link.enter().insert("svg:path", "g")
-        .attr("class", "link")
-        .attr("d", () => {
-            const o = {x: source.x0, y: source.y0};
-            return diagonal({source: o, target: o});
-        })
-        .transition()
-        .duration(duration)
-        .attr("d", diagonal);
-
-    link.transition()
-        .duration(duration)
-        .attr("d", diagonal);
-
-    link.exit().transition()
-        .duration(duration)
-        .attr("d", () => {
-            const o = {x: source.x, y: source.y};
-            return diagonal({source: o, target: o});
-        })
-        .remove();
-
-    nodes.forEach(d => {
-        d.x0 = d.x;
-        d.y0 = d.y;
+    root.descendants().forEach((d, i) => {
+      d.id = i;
+      d._children = d.children;
+      // collapse everything below the first level by default
+      if (d.depth > 0 && d.children) d.children = null;
     });
-}
 
-/**
- * A simple yet powerful incantation. This function toggles the visibility of a
- * node's children, hiding or revealing the deeper layers of our framework at my command.
- * @param {object} d - The node whose children shall be revealed or concealed.
- */
-function toggle(d) {
-    if (d.children) {
-        d._children = d.children;
-        d.children = null;
-    } else {
-        d.children = d._children;
-        d._children = null;
+    const container = d3.select("#chart");
+    svg = container.append("svg")
+      .attr("width", "100%")
+      .attr("height", 760)
+      .attr("viewBox", [-margin.left, -margin.top, 1200, 760])
+      .style("font", "13px system-ui, sans-serif")
+      .style("user-select", "none");
+
+    gZoom = svg.append("g");
+    gLink = gZoom.append("g")
+      .attr("fill", "none")
+      .attr("stroke", "var(--link, #999)")
+      .attr("stroke-opacity", 0.5)
+      .attr("stroke-width", 1.5);
+    gNode = gZoom.append("g")
+      .attr("cursor", "pointer")
+      .attr("pointer-events", "all");
+
+    svg.call(d3.zoom().scaleExtent([0.2, 3]).on("zoom", (e) => gZoom.attr("transform", e.transform)));
+
+    update(null, root);
+    window.__arfRoot = root;
+  });
+
+  function update(event, source) {
+    const nodes = root.descendants().reverse();
+    const links = root.links();
+    tree(root);
+
+    let left = root, right = root;
+    root.eachBefore((node) => { if (node.x < left.x) left = node; if (node.x > right.x) right = node; });
+    const height = Math.max(400, right.x - left.x + margin.top + margin.bottom);
+
+    const t = svg.transition().duration(duration)
+      .attr("viewBox", [-margin.left, left.x - margin.top, 1200, height]);
+
+    const node = gNode.selectAll("g").data(nodes, (d) => d.id);
+
+    const nodeEnter = node.enter().append("g")
+      .attr("transform", () => `translate(${source ? source.y0 : 0},${source ? source.x0 : 0})`)
+      .attr("fill-opacity", 0)
+      .attr("stroke-opacity", 0)
+      .on("click", (e, d) => {
+        if (d._children) { d.children = d.children ? null : d._children; update(e, d); }
+        else if (d.data.url) { window.open(d.data.url, "_blank", "noopener"); }
+      })
+      .on("mouseover", (e, d) => showDescription(e, d))
+      .on("mousemove", (e) => moveTooltip(e))
+      .on("mouseout", () => tooltip.style("opacity", 0));
+
+    nodeEnter.append("circle")
+      .attr("r", 4)
+      .attr("fill", (d) => (d._children ? "#3b82f6" : d.data.url ? "#22c55e" : "#999"))
+      .attr("stroke-width", 10);
+
+    nodeEnter.append("text")
+      .attr("dy", "0.32em")
+      .attr("x", (d) => (d._children ? -8 : 8))
+      .attr("text-anchor", (d) => (d._children ? "end" : "start"))
+      .attr("class", "label")
+      .text((d) => d.data.name)
+      .attr("paint-order", "stroke")
+      .attr("stroke", "var(--bg, #fff)")
+      .attr("stroke-width", 3)
+      .attr("fill", "var(--fg, #111)");
+
+    node.merge(nodeEnter).transition(t)
+      .attr("transform", (d) => `translate(${d.y},${d.x})`)
+      .attr("fill-opacity", 1)
+      .attr("stroke-opacity", 1);
+
+    node.exit().transition(t).remove()
+      .attr("transform", () => `translate(${source ? source.y : 0},${source ? source.x : 0})`)
+      .attr("fill-opacity", 0)
+      .attr("stroke-opacity", 0);
+
+    const link = gLink.selectAll("path").data(links, (d) => d.target.id);
+    const linkEnter = link.enter().append("path")
+      .attr("d", () => { const o = { x: source ? source.x0 : 0, y: source ? source.y0 : 0 }; return diagonal({ source: o, target: o }); });
+    link.merge(linkEnter).transition(t).attr("d", diagonal);
+    link.exit().transition(t).remove()
+      .attr("d", () => { const o = { x: source ? source.x : 0, y: source ? source.y : 0 }; return diagonal({ source: o, target: o }); });
+
+    root.eachBefore((d) => { d.x0 = d.x; d.y0 = d.y; });
+  }
+
+  // ---- AI descriptions (tools only — nodes that have a url) ----
+  async function showDescription(event, d) {
+    if (!d.data.url) return; // only real tools, not categories
+    const name = d.data.name;
+    moveTooltip(event);
+    tooltip.style("opacity", 1).html(`<b>${escapeHtml(name)}</b><br><span class="muted">consulting the oracle…</span>`);
+    try {
+      let text = descCache.get(name);
+      if (!text) {
+        const cat = d.parent ? d.parent.data.name : "";
+        const r = await fetch(`/generate-description?tool=${encodeURIComponent(name)}&category=${encodeURIComponent(cat)}`);
+        const data = await r.json();
+        text = data.response || data.error || "The oracle is silent on this matter.";
+        descCache.set(name, text);
+      }
+      tooltip.html(`<b>${escapeHtml(name)}</b><br>${escapeHtml(text)}<br><a href="${d.data.url}" target="_blank" rel="noopener">${escapeHtml(d.data.url)}</a>`);
+    } catch (err) {
+      tooltip.html(`<b>${escapeHtml(name)}</b><br><span class="muted">oracle unreachable.</span>`);
     }
-}
+  }
+  function moveTooltip(event) {
+    tooltip.style("left", event.pageX + 14 + "px").style("top", event.pageY + 14 + "px");
+  }
+  function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
-/**
- * Plunges the interface into a more... appropriate aesthetic. Toggles 'dark-Mode'
- * on the body, for those who prefer to work in the shadows. As all true geniuses do.
- */
-function goDark() {
-    const element = document.body;
-    element.classList.toggle("dark-Mode");
-} 
+  // ---- Search: expand to and highlight matches ----
+  window.arfSearch = function (q) {
+    if (!root) return;
+    q = (q || "").trim().toLowerCase();
+    // reset to collapsed if cleared
+    root.descendants().forEach((d) => { if (d.depth > 0 && d.children) d.children = null; });
+    if (q) {
+      let matches = 0;
+      root.descendants().forEach((d) => {
+        if (d.data.name && d.data.name.toLowerCase().includes(q)) {
+          matches++;
+          let a = d.parent;
+          while (a) { if (a._children) a.children = a._children; a = a.parent; }
+        }
+      });
+      d3.select("#count").text(matches + " match" + (matches === 1 ? "" : "es"));
+    } else {
+      d3.select("#count").text("");
+    }
+    update(null, root);
+    // highlight after render
+    requestAnimationFrame(() => {
+      gNode.selectAll("text.label").attr("fill", (d) =>
+        q && d.data.name && d.data.name.toLowerCase().includes(q) ? "#f59e0b" : "var(--fg, #111)");
+    });
+  };
+
+  window.arfExpandAll = function () {
+    if (!root) return;
+    root.descendants().forEach((d) => { if (d._children) d.children = d._children; });
+    update(null, root);
+  };
+  window.arfCollapseAll = function () {
+    if (!root) return;
+    root.descendants().forEach((d) => { if (d.depth > 0 && d.children) d.children = null; });
+    update(null, root);
+  };
+})();
